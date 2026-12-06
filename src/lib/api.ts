@@ -1,0 +1,85 @@
+// Luno szerver API kliens. A munkamenet-token (Bearer) a Keychainben él (expo-secure-store).
+import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
+
+const TOKEN_KEY = 'luno.token';
+const SERVER_KEY = 'luno.server';
+const DEFAULT_SERVER: string = (Constants.expoConfig?.extra as { defaultServer?: string } | undefined)?.defaultServer || 'https://tryluno.hu';
+
+let server = DEFAULT_SERVER;
+let token: string | null = null;
+let onUnauthorized: (() => void) | null = null;
+
+export async function initApi() {
+  try { token = await SecureStore.getItemAsync(TOKEN_KEY); } catch { token = null; }
+  try { const s = await AsyncStorage.getItem(SERVER_KEY); if (s && /^https?:\/\/[^\s]+$/i.test(s)) server = s; } catch { /* */ }
+}
+export const serverUrl = () => server;
+export const hasToken = () => !!token;
+export const defaultServer = () => DEFAULT_SERVER;
+export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn; };
+export async function setServerUrl(url: string) {
+  const u = url.trim().replace(/\/+$/, '');
+  server = /^https?:\/\/[^\s]+$/i.test(u) ? u : DEFAULT_SERVER;
+  try { await AsyncStorage.setItem(SERVER_KEY, server); } catch { /* */ }
+}
+async function setToken(t: string | null) {
+  token = t;
+  try { if (t) await SecureStore.setItemAsync(TOKEN_KEY, t); else await SecureStore.deleteItemAsync(TOKEN_KEY); } catch { /* */ }
+}
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  body: Record<string, unknown> | null;
+  constructor(status: number, code: string, body?: Record<string, unknown> | null) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    this.body = body ?? null;
+  }
+  get offline() { return this.status === 0; }
+}
+
+// abszolút URL a szerver relatív útvonalaiból (hang, borító)
+export const abs = (p: string | null | undefined) => (p ? (/^https?:/i.test(p) ? p : server + p) : null);
+// iOS nem játszik Ogg Opust: a szerver m4a (AAC) változatát kérjük
+export const audioUrl = (p: string) => abs(p.replace('/media/audio/', '/media/aac/').replace(/\.opus(\?|$)/, '.m4a$1'))!;
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+export async function api<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { accept: 'application/json', 'x-luno': '1', 'x-luno-client': 'mobile' };
+  if (token) headers.authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  let res: Response;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20_000);
+  try {
+    res = await fetch(server + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'omit', signal: ctl.signal });
+  } catch {
+    throw new ApiError(0, 'offline');
+  } finally {
+    clearTimeout(timer);
+  }
+  const t = res.headers.get('x-luno-token');
+  if (t) await setToken(t);
+  let data: unknown = null;
+  try { data = await res.json(); } catch { /* üres válasz */ }
+  if (res.status === 401 && token && path !== '/v1/auth/login') { await setToken(null); onUnauthorized?.(); }
+  if (!res.ok) {
+    const b = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+    throw new ApiError(res.status, String(b?.error || res.status), b);
+  }
+  return data as T;
+}
+export const get = <T>(p: string) => api<T>('GET', p);
+export const post = <T>(p: string, b?: unknown) => api<T>('POST', p, b ?? {});
+export const put = <T>(p: string, b?: unknown) => api<T>('PUT', p, b ?? {});
+export const patch = <T>(p: string, b?: unknown) => api<T>('PATCH', p, b ?? {});
+export const del = <T>(p: string) => api<T>('DELETE', p);
+
+export async function clearSession() {
+  if (token) await api('POST', '/v1/auth/logout').catch(() => null);
+  await setToken(null);
+}

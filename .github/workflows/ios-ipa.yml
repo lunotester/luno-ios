@@ -1,0 +1,72 @@
+name: Build iOS IPA (unsigned)
+
+# Aláíratlan IPA-t épít (nincs szükség fizetős Apple Developer fiókra).
+# A kész Luno.ipa-t Sideloadly / AltStore írja alá az ingyenes Apple ID-ddel (7 napos profil).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Generate native iOS project (expo prebuild)
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install CocoaPods
+        working-directory: ios
+        run: pod install
+
+      - name: Build .app (no code signing)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          APP_NAME=$(ls -d *.xcworkspace | head -1 | sed 's/.xcworkspace//')
+          echo "APP_NAME=$APP_NAME" >> "$GITHUB_ENV"
+          xcodebuild \
+            -workspace "$APP_NAME.xcworkspace" \
+            -scheme "$APP_NAME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee ../xcodebuild.log | tail -n 40
+
+      - name: Package IPA
+        run: |
+          set -e
+          APP_PATH=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "Built: $APP_PATH"
+          rm -rf Payload Luno.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry Luno.ipa Payload
+          ls -lh Luno.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Luno-ipa
+          path: Luno.ipa
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
