@@ -1,0 +1,12 @@
+name: Runner check (diagnosztika)
+# Csak akkor fut, ha ez a fájl változik: megmutatja, kap-e egyáltalán futtatót a fiók (Linux), vagy csak a macOS gépekkel van gond.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/runner-check.yml']
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "Linux futtató rendben"
