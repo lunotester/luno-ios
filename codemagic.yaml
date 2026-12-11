@@ -1,0 +1,66 @@
+# Codemagic (codemagic.io) – tartalék build-szolgáltatás, ha a GitHub Actions nem ad macOS gépet.
+# Ugyanazt csinálja, mint a .github/workflows/ios-ipa.yml: aláíratlan Luno.ipa-t épít (Sideloadly / AltStore írja alá).
+# Beállítás: codemagic.io -> belépés GitHub-bal -> Add application -> lunotester/luno-ios -> "codemagic.yaml" -> Start new build.
+workflows:
+  ios-unsigned:
+    name: Luno iOS IPA (unsigned)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      node: 22
+      xcode: latest          # Expo SDK 58: Xcode 26 / Swift 6.2 kell
+      cocoapods: default
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: Xcode verzió
+        script: |
+          xcodebuild -version
+          swift --version
+      - name: Install JS dependencies
+        script: npm ci
+      - name: Typecheck
+        script: npx tsc --noEmit
+      - name: Opus self-test (demux + Apple Opus decoder)
+        ignore_failure: true
+        script: |
+          cd modules/luno-opus
+          set -o pipefail
+          swiftc -O -o opus-selftest ios/OggOpus.swift selftest/main.swift 2>&1 | tee ../../opus-selftest.log
+          ./opus-selftest selftest/sine440.opus 2>&1 | tee -a ../../opus-selftest.log
+      - name: Generate native iOS project (expo prebuild)
+        script: npx expo prebuild --platform ios --no-install
+      - name: Install CocoaPods
+        script: cd ios && pod install
+      - name: Build .app (no code signing)
+        script: |
+          set -o pipefail
+          cd ios
+          APP_NAME=$(ls -d *.xcworkspace | head -1 | sed 's/.xcworkspace//')
+          xcodebuild \
+            -workspace "$APP_NAME.xcworkspace" \
+            -scheme "$APP_NAME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee ../xcodebuild.log | tail -n 40
+      - name: Package IPA
+        script: |
+          set -e
+          APP_PATH=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "Built: $APP_PATH"
+          rm -rf Payload Luno.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry Luno.ipa Payload
+          ls -lh Luno.ipa
+    artifacts:
+      - Luno.ipa
+      - xcodebuild.log
+      - opus-selftest.log
