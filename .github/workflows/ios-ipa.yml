@@ -9,7 +9,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -83,6 +83,7 @@ jobs:
         with:
           name: Luno-ipa
           path: Luno.ipa
+          retention-days: 30
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -90,7 +91,6 @@ jobs:
           name: opus-selftest-log
           path: opus-selftest.log
           if-no-files-found: ignore
-          retention-days: 30
 
       - uses: actions/upload-artifact@v4
         if: failure()
