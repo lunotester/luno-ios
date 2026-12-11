@@ -34,6 +34,17 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      # A natív Ogg Opus modul (modules/luno-opus) önállóan is lefordul és dekódol-e: egy 3 mp-es 440 Hz-es szinusz Opus fájlt
+      # bont ki és dekódol az Apple dekóderrel, majd ellenőrzi a hang szintjét és frekvenciáját. Ha elbukik, az app automatikusan
+      # az AAC-s lejátszásra támaszkodik (a build ettől még elkészül), a naplóból látszik, miért.
+      - name: Opus self-test (demux + Apple Opus decoder)
+        continue-on-error: true
+        working-directory: modules/luno-opus
+        run: |
+          set -o pipefail
+          swiftc -O -o opus-selftest ios/OggOpus.swift selftest/main.swift 2>&1 | tee ../../opus-selftest.log
+          ./opus-selftest selftest/sine440.opus 2>&1 | tee -a ../../opus-selftest.log
+
       - name: Generate native iOS project (expo prebuild)
         run: npx expo prebuild --platform ios --no-install
 
@@ -72,6 +83,13 @@ jobs:
         with:
           name: Luno-ipa
           path: Luno.ipa
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: opus-selftest-log
+          path: opus-selftest.log
+          if-no-files-found: ignore
           retention-days: 30
 
       - uses: actions/upload-artifact@v4

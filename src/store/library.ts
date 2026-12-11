@@ -1,7 +1,7 @@
 // A felhasználó könyvtára: kedvelések, saját listák, mentett albumok/listák
 import { create } from 'zustand';
-import { ApiError, del, get, post, put } from '../lib/api';
-import type { UserPlaylist } from '../types';
+import { ApiError, del, get, patch, post, put } from '../lib/api';
+import type { SharedPlaylist, UserPlaylist } from '../types';
 
 interface SaveRow { kind: 'album' | 'playlist'; ref_id: number }
 interface State {
@@ -9,8 +9,11 @@ interface State {
   likes: number[];
   likedSet: Set<number>;
   playlists: UserPlaylist[];
+  shared: SharedPlaylist[];
   saves: SaveRow[];
   load: () => Promise<void>;
+  loadShared: () => Promise<void>;
+  loadPlaylists: () => Promise<void>;
   reset: () => void;
   toggleLike: (id: number) => Promise<void>;
   isSaved: (kind: 'album' | 'playlist', id: number) => boolean;
@@ -19,6 +22,7 @@ interface State {
   addToPlaylist: (pid: number, trackId: number) => Promise<void>;
   removeFromPlaylist: (pid: number, trackId: number) => Promise<void>;
   deletePlaylist: (pid: number) => Promise<void>;
+  renamePlaylist: (pid: number, name: string) => Promise<void>;
 }
 
 async function allLikes(): Promise<number[]> {
@@ -32,18 +36,21 @@ async function allLikes(): Promise<number[]> {
 }
 
 export const useLibrary = create<State>((set, getS) => ({
-  loaded: false, likes: [], likedSet: new Set(), playlists: [], saves: [],
+  loaded: false, likes: [], likedSet: new Set(), playlists: [], shared: [], saves: [],
   load: async () => {
     try {
-      const [likes, playlists, saves] = await Promise.all([
+      const [likes, playlists, saves, shared] = await Promise.all([
         allLikes(),
         get<UserPlaylist[]>('/v1/me/playlists'),
         get<SaveRow[]>('/v1/me/saves'),
+        get<SharedPlaylist[]>('/v1/me/playlists/shared').catch(() => [] as SharedPlaylist[]),
       ]);
-      set({ loaded: true, likes, likedSet: new Set(likes), playlists, saves });
+      set({ loaded: true, likes, likedSet: new Set(likes), playlists, saves, shared });
     } catch (e) { if (!(e instanceof ApiError)) throw e; }
   },
-  reset: () => set({ loaded: false, likes: [], likedSet: new Set(), playlists: [], saves: [] }),
+  loadShared: async () => { try { set({ shared: await get<SharedPlaylist[]>('/v1/me/playlists/shared') }); } catch { /* */ } },
+  loadPlaylists: async () => { try { set({ playlists: await get<UserPlaylist[]>('/v1/me/playlists') }); } catch { /* */ } },
+  reset: () => set({ loaded: false, likes: [], likedSet: new Set(), playlists: [], shared: [], saves: [] }),
   toggleLike: async (id) => {
     const was = getS().likedSet.has(id);
     const likes = was ? getS().likes.filter((x) => x !== id) : [id, ...getS().likes];
@@ -74,6 +81,10 @@ export const useLibrary = create<State>((set, getS) => ({
   removeFromPlaylist: async (pid, trackId) => {
     await del(`/v1/me/playlists/${pid}/tracks/${trackId}`);
     set({ playlists: getS().playlists.map((p) => (p.id === pid ? { ...p, tracks: Math.max(0, (p.tracks ?? 1) - 1) } : p)) });
+  },
+  renamePlaylist: async (pid, name) => {
+    await patch(`/v1/me/playlists/${pid}`, { name });
+    set({ playlists: getS().playlists.map((p) => (p.id === pid ? { ...p, name } : p)) });
   },
   deletePlaylist: async (pid) => {
     await del(`/v1/me/playlists/${pid}`);

@@ -9,6 +9,7 @@ interface SessionState {
   login: (login: string, password: string) => Promise<{ twofa: string } | null>;
   twofa: (ticket: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
+  refresh: () => Promise<void>;
 }
 
 export const useSession = create<SessionState>((set, getS) => ({
@@ -34,6 +35,9 @@ export const useSession = create<SessionState>((set, getS) => ({
   twofa: async (ticket, code) => {
     const r = await api<{ user: Me }>('POST', '/v1/auth/2fa', { ticket, code });
     set({ user: r.user });
+  },
+  refresh: async () => {
+    try { set({ user: (await get<{ user: Me }>('/v1/me')).user }); } catch { /* marad a régi */ }
   },
   logout: async () => {
     await clearSession();

@@ -2,6 +2,7 @@
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import { setOffline } from '../store/ui';
 
 const TOKEN_KEY = 'luno.token';
 const SERVER_KEY = 'luno.server';
@@ -52,16 +53,22 @@ export async function api<T>(method: Method, path: string, body?: unknown): Prom
   const headers: Record<string, string> = { accept: 'application/json', 'x-luno': '1', 'x-luno-client': 'mobile' };
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers['content-type'] = 'application/json';
-  let res: Response;
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 20_000);
-  try {
-    res = await fetch(server + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'omit', signal: ctl.signal });
-  } catch {
-    throw new ApiError(0, 'offline');
-  } finally {
-    clearTimeout(timer);
+  let res: Response | null = null;
+  // hálózati hiba esetén a lekérdezéseket (GET) egyszer újrapróbáljuk (mobilhálózaton gyakori az átmeneti kiesés)
+  for (let attempt = 0; attempt < (method === 'GET' ? 2 : 1) && !res; attempt++) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 20_000);
+    try {
+      res = await fetch(server + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'omit', signal: ctl.signal });
+    } catch {
+      res = null;
+      if (attempt === 0 && method === 'GET') await new Promise((r) => setTimeout(r, 600));
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  if (!res) { setOffline(true); throw new ApiError(0, 'offline'); }
+  setOffline(false);
   const t = res.headers.get('x-luno-token');
   if (t) await setToken(t);
   let data: unknown = null;

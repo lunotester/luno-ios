@@ -2,26 +2,33 @@ import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Host } from './components/Host';
 import { RootNavigator } from './navigation';
 import { useSession } from './store/session';
 import { useLibrary } from './store/library';
 import { useCatalog } from './store/catalog';
-import { C } from './theme';
+import { useJam } from './store/jam';
+import { usePlayer } from './store/player';
+import { useSettings } from './store/settings';
+import { useColors } from './theme';
 
 export default function App() {
+  const C = useColors();
   const ready = useSession((s) => s.ready);
+  const settingsReady = useSettings((s) => s.ready);
   const user = useSession((s) => s.user);
 
-  useEffect(() => { void useSession.getState().boot(); }, []);
+  useEffect(() => { void useSettings.getState().load(); void useSession.getState().boot(); }, []);
   useEffect(() => {
-    if (user) { void useLibrary.getState().load(); void useCatalog.getState().load(); }
-    else { useLibrary.getState().reset(); }
+    if (user) { void useLibrary.getState().load(); void useCatalog.getState().load(); void usePlayer.getState().restore(); }
+    else { useLibrary.getState().reset(); void useJam.getState().leave(); }
   }, [user]);
 
   return (
     <SafeAreaProvider style={{ backgroundColor: C.bg }}>
-      <StatusBar style="light" />
-      {ready ? <RootNavigator /> : <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.text} /></View>}
+      <StatusBar style={C.dark ? 'light' : 'dark'} />
+      {ready && settingsReady ? <RootNavigator /> : <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.text} /></View>}
+      <Host />
     </SafeAreaProvider>
   );
 }
