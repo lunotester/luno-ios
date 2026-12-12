@@ -40,9 +40,6 @@
         }
       ]
     ],
-    "extra": {
-      "defaultServer": "https://tryluno.hu"
-    },
     "scheme": "luno"
   }
 }

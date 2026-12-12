@@ -1,30 +1,32 @@
 // Luno szerver API kliens. A munkamenet-token (Bearer) a Keychainben él (expo-secure-store).
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Constants from 'expo-constants';
 import { setOffline } from '../store/ui';
 
 const TOKEN_KEY = 'luno.token';
-const SERVER_KEY = 'luno.server';
-const DEFAULT_SERVER: string = (Constants.expoConfig?.extra as { defaultServer?: string } | undefined)?.defaultServer || 'https://tryluno.hu';
+const LEGACY_SERVER_KEY = 'luno.server';   // régi verziók: a felhasználó által megadott szervercím (már nem használjuk)
 
-let server = DEFAULT_SERVER;
+// Az app kizárólag a Luno backenddel beszél, mindig HTTPS-en. A cím nem állítható: így a bejelentkezési token
+// sosem kerülhet idegen (vagy titkosítatlan) szerverre.
+const SERVER = 'https://tryluno.hu';
+
 let token: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
 export async function initApi() {
   try { token = await SecureStore.getItemAsync(TOKEN_KEY); } catch { token = null; }
-  try { const s = await AsyncStorage.getItem(SERVER_KEY); if (s && /^https?:\/\/[^\s]+$/i.test(s)) server = s; } catch { /* */ }
+  // régi verzió egyéni szerverrel: annak a tokenje nem a Luno szerveré, ezért eldobjuk (újra be kell jelentkezni)
+  try {
+    const legacy = await AsyncStorage.getItem(LEGACY_SERVER_KEY);
+    if (legacy !== null) {
+      if (legacy.replace(/\/+$/, '') !== SERVER) await setToken(null);
+      await AsyncStorage.removeItem(LEGACY_SERVER_KEY);
+    }
+  } catch { /* */ }
 }
-export const serverUrl = () => server;
+export const serverUrl = () => SERVER;
 export const hasToken = () => !!token;
-export const defaultServer = () => DEFAULT_SERVER;
 export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn; };
-export async function setServerUrl(url: string) {
-  const u = url.trim().replace(/\/+$/, '');
-  server = /^https?:\/\/[^\s]+$/i.test(u) ? u : DEFAULT_SERVER;
-  try { await AsyncStorage.setItem(SERVER_KEY, server); } catch { /* */ }
-}
 async function setToken(t: string | null) {
   token = t;
   try { if (t) await SecureStore.setItemAsync(TOKEN_KEY, t); else await SecureStore.deleteItemAsync(TOKEN_KEY); } catch { /* */ }
@@ -43,13 +45,19 @@ export class ApiError extends Error {
   get offline() { return this.status === 0; }
 }
 
-// abszolút URL a szerver relatív útvonalaiból (hang, borító)
-export const abs = (p: string | null | undefined) => (p ? (/^https?:/i.test(p) ? p : server + p) : null);
+// abszolút URL a szerver relatív útvonalaiból (hang, borító). Abszolút címet csak HTTPS-en fogadunk el.
+export const abs = (p: string | null | undefined) => {
+  if (!p) return null;
+  if (p.startsWith('/') && !p.startsWith('//')) return SERVER + p;
+  return /^https:\/\/[^\s]+$/i.test(p) ? p : null;
+};
 // iOS nem játszik Ogg Opust: a szerver m4a (AAC) változatát kérjük
 export const audioUrl = (p: string) => abs(p.replace('/media/audio/', '/media/aac/').replace(/\.opus(\?|$)/, '.m4a$1'))!;
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export async function api<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  // csak a Luno szerver saját útvonalai (a token máshová nem mehet)
+  if (!path.startsWith('/') || path.startsWith('//')) throw new ApiError(400, 'bad_path');
   const headers: Record<string, string> = { accept: 'application/json', 'x-luno': '1', 'x-luno-client': 'mobile' };
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers['content-type'] = 'application/json';
@@ -59,7 +67,7 @@ export async function api<T>(method: Method, path: string, body?: unknown): Prom
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 20_000);
     try {
-      res = await fetch(server + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'omit', signal: ctl.signal });
+      res = await fetch(SERVER + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'omit', signal: ctl.signal });
     } catch {
       res = null;
       if (attempt === 0 && method === 'GET') await new Promise((r) => setTimeout(r, 600));

@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import Constants from 'expo-constants';
 import { Avatar, Button, Icon, Row, Segmented, Sheet, Switch } from '../components/ui';
-import { defaultServer, serverUrl, setServerUrl } from '../lib/api';
 import { t } from '../lib/i18n';
-import { useCatalog } from '../store/catalog';
 import { useJam } from '../store/jam';
 import { usePlayer } from '../store/player';
 import { useSession } from '../store/session';
@@ -23,7 +21,6 @@ const styles = (C: Colors) => ({
   card: { backgroundColor: C.card, borderRadius: R.lg, overflow: 'hidden' as const },
   name: { color: C.text, fontSize: 17, fontWeight: '700' as const },
   muted: { color: C.muted, fontSize: 13.5 },
-  input: { height: 48, borderRadius: R.md, backgroundColor: C.card2, borderWidth: 1, borderColor: C.line2, color: C.text, paddingHorizontal: 14, fontSize: 15 },
   swatches: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 12, padding: 16 },
 });
 
@@ -40,15 +37,8 @@ export function SettingsScreen() {
   const engineName = usePlayer((p) => p.engineName);
   const jam = useJam((j) => j.jam);
   const sleep = usePlayer((p) => p.sleep);
-  const [server, setServer] = useState(serverUrl());
   const [sleepOpen, setSleepOpen] = useState(false);
 
-  const saveServer = async (v: string) => {
-    await setServerUrl(v);
-    setServer(serverUrl());
-    void useCatalog.getState().load(true);
-    toast(`${t('settings.serverSaved')} ${serverUrl()}`, 'ok');
-  };
   const signOut = async () => {
     if (await confirmDialog({ title: t('settings.signout'), text: t('settings.signoutText'), ok: t('settings.signout'), danger: true })) void useSession.getState().logout();
   };
@@ -110,18 +100,6 @@ export function SettingsScreen() {
             <Row icon="musical-notes-outline" label={t('settings.opus')} sub={t('settings.opusHint')} right={<Switch value={opus} onChange={setOpus} />} />
             <Row icon="phone-portrait-outline" label={t('settings.haptics')} sub={t('settings.hapticsHint')} right={<Switch value={haptics} onChange={setHaptics} />} />
             <Row icon="people-outline" label={t('settings.jam')} sub={jam ? `${t('jam.active')} · ${jam.code}` : undefined} chevron onPress={() => nav.navigate('Jam')} />
-          </View>
-        </View>
-
-        <View>
-          <Text style={s.label}>{t('settings.server')}</Text>
-          <View style={[s.card, { padding: 14, gap: 10 }]}>
-            <TextInput value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} onSubmitEditing={() => void saveServer(server)} accessibilityLabel={t('settings.server')} />
-            <Text style={s.muted}>{t('settings.serverHint')}</Text>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button title={t('common.save')} onPress={() => void saveServer(server)} style={{ flex: 1 }} />
-              <Button variant="ghost" title={t('settings.reset')} onPress={() => void saveServer(defaultServer())} style={{ flex: 1 }} />
-            </View>
           </View>
         </View>
 
