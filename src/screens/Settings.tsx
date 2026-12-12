@@ -33,8 +33,7 @@ export function SettingsScreen() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const nav = useNavigation<any>();
   const user = useSession((u) => u.user);
-  const { theme, accent, haptics, opus, normalize, setTheme, setAccent, setHaptics, setOpus, setNormalize } = useSettings();
-  const engineName = usePlayer((p) => p.engineName);
+  const { theme, accent, haptics, normalize, setTheme, setAccent, setHaptics, setNormalize } = useSettings();
   const jam = useJam((j) => j.jam);
   const sleep = usePlayer((p) => p.sleep);
   const [sleepOpen, setSleepOpen] = useState(false);
@@ -97,7 +96,6 @@ export function SettingsScreen() {
           <View style={s.card}>
             <Row icon="moon-outline" label={t('settings.sleep')} sub={sleepLabel} chevron onPress={() => setSleepOpen(true)} />
             <Row icon="volume-medium-outline" label={t('settings.normalize')} sub={t('settings.normalizeHint')} right={<Switch value={normalize} onChange={setNormalize} />} />
-            <Row icon="musical-notes-outline" label={t('settings.opus')} sub={t('settings.opusHint')} right={<Switch value={opus} onChange={setOpus} />} />
             <Row icon="phone-portrait-outline" label={t('settings.haptics')} sub={t('settings.hapticsHint')} right={<Switch value={haptics} onChange={setHaptics} />} />
             <Row icon="people-outline" label={t('settings.jam')} sub={jam ? `${t('jam.active')} · ${jam.code}` : undefined} chevron onPress={() => nav.navigate('Jam')} />
           </View>
@@ -112,7 +110,7 @@ export function SettingsScreen() {
 
         <View style={{ gap: 12 }}>
           <Button variant="soft" title={t('settings.signout')} icon="log-out-outline" onPress={() => void signOut()} />
-          <Text style={[s.muted, { textAlign: 'center' }]}>Luno {Constants.expoConfig?.version ?? ''} · {engineName === 'opus' ? 'Opus' : 'AAC'}</Text>
+          <Text style={[s.muted, { textAlign: 'center' }]}>Luno {Constants.expoConfig?.version ?? ''}</Text>
         </View>
       </ScrollView>
 

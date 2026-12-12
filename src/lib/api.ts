@@ -51,8 +51,6 @@ export const abs = (p: string | null | undefined) => {
   if (p.startsWith('/') && !p.startsWith('//')) return SERVER + p;
   return /^https:\/\/[^\s]+$/i.test(p) ? p : null;
 };
-// iOS nem játszik Ogg Opust: a szerver m4a (AAC) változatát kérjük
-export const audioUrl = (p: string) => abs(p.replace('/media/audio/', '/media/aac/').replace(/\.opus(\?|$)/, '.m4a$1'))!;
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export async function api<T>(method: Method, path: string, body?: unknown): Promise<T> {

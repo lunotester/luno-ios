@@ -20,13 +20,6 @@
       }
     },
     "plugins": [
-      [
-        "expo-audio",
-        {
-          "enableBackgroundPlayback": true,
-          "recordAudioAndroid": false
-        }
-      ],
       "expo-secure-store",
       "expo-localization",
       "expo-font",
