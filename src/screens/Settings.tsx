@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import Constants from 'expo-constants';
 import { Avatar, Button, Icon, Row, Segmented, Sheet, Switch } from '../components/ui';
-import { t } from '../lib/i18n';
+import { LANGS, t, type Lang } from '../lib/i18n';
 import { useJam } from '../store/jam';
 import { usePlayer } from '../store/player';
 import { useSession } from '../store/session';
@@ -33,7 +33,7 @@ export function SettingsScreen() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const nav = useNavigation<any>();
   const user = useSession((u) => u.user);
-  const { theme, accent, haptics, normalize, setTheme, setAccent, setHaptics, setNormalize } = useSettings();
+  const { theme, accent, haptics, normalize, language, setTheme, setAccent, setHaptics, setNormalize, setLanguage } = useSettings();
   const jam = useJam((j) => j.jam);
   const sleep = usePlayer((p) => p.sleep);
   const [sleepOpen, setSleepOpen] = useState(false);
@@ -71,6 +71,10 @@ export function SettingsScreen() {
           <Text style={s.label}>{t('settings.appearance')}</Text>
           <View style={s.card}>
             <View style={{ padding: 14, gap: 10 }}>
+              <Text style={{ color: C.text, fontSize: 16 }}>{t('settings.language')}</Text>
+              <Segmented<Lang> value={language} onChange={(l) => { haptic('select'); setLanguage(l); }} options={LANGS.map((l) => ({ id: l.id, label: l.label, icon: 'language-outline' as const }))} />
+            </View>
+            <View style={{ padding: 14, paddingTop: 0, gap: 10 }}>
               <Text style={{ color: C.text, fontSize: 16 }}>{t('settings.theme')}</Text>
               <Segmented<ThemeMode> value={theme} onChange={setTheme} options={[
                 { id: 'system', label: t('theme.system'), icon: 'phone-portrait-outline' }, { id: 'light', label: t('theme.light'), icon: 'sunny-outline' }, { id: 'dark', label: t('theme.dark'), icon: 'moon-outline' }]} />

@@ -7,6 +7,7 @@ import { abs } from '../lib/api';
 import { haptic } from '../store/ui';
 import { R, useColors, useStyles, type Colors } from '../theme';
 import type { CatAlbum, CatArtist } from '../types';
+import { t } from '../lib/i18n';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 export const Icon = ({ name, size = 22, color }: { name: IconName; size?: number; color?: string }) => {
@@ -249,7 +250,7 @@ export function Sheet({ visible, onClose, children, title, maxHeight }: { visibl
   const C = useColors();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: C.scrim }} onPress={onClose} accessibilityLabel="Close" />
+      <Pressable style={{ flex: 1, backgroundColor: C.scrim }} onPress={onClose} accessibilityLabel={t('common.close')} />
       <View style={{ backgroundColor: C.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingBottom: 34, paddingTop: 8, maxHeight: maxHeight ?? '88%' }}>
         <View style={{ alignSelf: 'center', width: 38, height: 4, borderRadius: 2, backgroundColor: C.line2, marginBottom: 10 }} />
         {title ? <Text accessibilityRole="header" style={{ color: C.text, fontSize: 18, fontWeight: '700', paddingHorizontal: 18, paddingBottom: 8 }}>{title}</Text> : null}

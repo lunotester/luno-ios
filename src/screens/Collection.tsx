@@ -35,7 +35,7 @@ const ordered = (ids: number[], tr: Track[]) => { const by = new Map(tr.map((x) 
 const totalLabel = (tracks: Track[]) => {
   const min = Math.round(tracks.reduce((a, x) => a + x.duration_ms, 0) / 60000);
   if (!min) return '';
-  return min >= 60 ? `${Math.floor(min / 60)} hr ${min % 60} min` : `${min} min`;
+  return min >= 60 ? t('time.hm', { h: Math.floor(min / 60), m: min % 60 }) : t('time.m', { m: min });
 };
 
 const styles = (C: Colors) => ({

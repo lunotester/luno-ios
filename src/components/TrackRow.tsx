@@ -6,6 +6,7 @@ import { haptic } from '../store/ui';
 import { usePlayer } from '../store/player';
 import { useColors, useStyles, type Colors } from '../theme';
 import type { Track } from '../types';
+import { t } from '../lib/i18n';
 
 interface Props { track: Track; onPress: () => void; onMore: (t: Track) => void; index?: number; cover?: boolean; showDuration?: boolean }
 
@@ -26,7 +27,7 @@ export const TrackRow = memo(function TrackRow({ track, onPress, onMore, index, 
   const active = usePlayer((p) => p.queue[p.index]?.id === track.id);
   const playing = usePlayer((p) => p.playing);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${track.title}, ${artistNames(track)}`} accessibilityHint="Play"
+    <Pressable accessibilityRole="button" accessibilityLabel={`${track.title}, ${artistNames(track)}`} accessibilityHint={t('common.play')}
       onPress={onPress} onLongPress={() => { haptic('select'); onMore(track); }} delayLongPress={350}
       style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
       {cover ? (
@@ -45,7 +46,7 @@ export const TrackRow = memo(function TrackRow({ track, onPress, onMore, index, 
         </View>
       </View>
       {showDuration ? <Text style={s.dur}>{fmtTime(track.duration_ms / 1000)}</Text> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel="More" hitSlop={10} onPress={() => onMore(track)} style={s.more}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('common.more')} hitSlop={10} onPress={() => onMore(track)} style={s.more}>
         <Icon name="ellipsis-horizontal" size={20} color={C.muted} />
       </Pressable>
     </Pressable>

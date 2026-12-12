@@ -1,4 +1,4 @@
-// Az app felülete mindig angol (a magyar szótár megmarad: kulcs-típus és esetleges későbbi nyelvválasztó)
+// Kétnyelvű felület (angol / magyar). A nyelvet a felhasználó választja a Beállításokban (alapértelmezett: angol).
 
 const hu = {
   'tab.home': 'Főoldal', 'tab.search': 'Keresés', 'tab.library': 'Könyvtár',
@@ -50,6 +50,8 @@ const hu = {
   'jam.members': 'Hallgatók ({n}/{max})', 'jam.host': 'Házigazda', 'jam.hostNote': 'Te vezérled a lejátszást – mindenki téged követ.', 'jam.guestNote': 'Együtt hallgatsz. A lejátszást a házigazda vezérli.',
   'jam.end': 'Jam befejezése', 'jam.leave': 'Kilépés a jamből', 'jam.ended': 'A jam véget ért.', 'jam.full': 'Ez a jam megtelt.', 'jam.badCode': 'Érvénytelen jam-kód.', 'jam.active': 'Jam aktív', 'jam.code': 'Kód', 'jam.joined': 'Csatlakoztál a jamhez.',
   'err.offline': 'A Luno szerver nem érhető el.', 'err.generic': 'Hiba történt. Próbáld újra.', 'err.unauthorized': 'Előbb jelentkezz be.', 'err.oldServer': 'A szerver ezt még nem támogatja.',
+  'settings.language': 'Nyelv', 'common.pause': 'Szünet', 'player.prev': 'Előző', 'player.position': 'Pozíció',
+  'auth.showPw': 'Jelszó megjelenítése', 'auth.hidePw': 'Jelszó elrejtése', 'profile.nameTaken': 'Ez a név foglalt.', 'time.hm': '{h} ó {m} p', 'time.m': '{m} p',
 };
 const en: Record<keyof typeof hu, string> = {
   'tab.home': 'Home', 'tab.search': 'Search', 'tab.library': 'Library',
@@ -101,9 +103,17 @@ const en: Record<keyof typeof hu, string> = {
   'jam.members': 'Listeners ({n}/{max})', 'jam.host': 'Host', 'jam.hostNote': 'You control playback – everyone follows you.', 'jam.guestNote': 'You are listening together. The host controls playback.',
   'jam.end': 'End jam', 'jam.leave': 'Leave jam', 'jam.ended': 'The jam has ended.', 'jam.full': 'This jam is full.', 'jam.badCode': 'Invalid jam code.', 'jam.active': 'Jam active', 'jam.code': 'Code', 'jam.joined': 'You joined the jam.',
   'err.offline': 'Can’t reach the Luno server.', 'err.generic': 'Something went wrong. Please try again.', 'err.unauthorized': 'Please sign in first.', 'err.oldServer': 'The server does not support this yet.',
+  'settings.language': 'Language', 'common.pause': 'Pause', 'player.prev': 'Previous', 'player.position': 'Position',
+  'auth.showPw': 'Show password', 'auth.hidePw': 'Hide password', 'profile.nameTaken': 'This name is already taken.', 'time.hm': '{h} hr {m} min', 'time.m': '{m} min',
 };
 export type Key = keyof typeof hu;
-const dict: Record<string, string> = en;
+export type Lang = 'en' | 'hu';
+export const LANGS: { id: Lang; label: string }[] = [{ id: 'en', label: 'English' }, { id: 'hu', label: 'Magyar' }];
+let lang: Lang = 'en';
+let dict: Record<string, string> = en;
+// a nyelv beállítása (a Beállítások store hívja betöltéskor és váltáskor; a felület újrarajzolását az App intézi)
+export function setLang(l: Lang) { lang = l === 'hu' ? 'hu' : 'en'; dict = lang === 'hu' ? hu : en; }
+export const getLang = () => lang;
 
 export function t(key: Key, vars?: Record<string, string | number>): string {
   let s = dict[key] ?? key;

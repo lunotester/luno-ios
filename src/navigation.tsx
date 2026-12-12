@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { navRef, navigate } from './navRef';
+import { navRestore } from './store/settings';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { BottomTabBar, createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Linking, Pressable, Text, View } from 'react-native';
@@ -93,7 +94,7 @@ export function RootNavigator() {
   }, [C]);
   useDeepLinks(!!user);
   return (
-    <NavigationContainer ref={navRef} theme={theme}>
+    <NavigationContainer ref={navRef} theme={theme} initialState={navRestore as never}>
       {!user ? (
         <Stack.Navigator screenOptions={{ headerShown: false }}><Stack.Screen name="Login" component={LoginScreen} /></Stack.Navigator>
       ) : (

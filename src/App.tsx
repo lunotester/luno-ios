@@ -16,6 +16,7 @@ export default function App() {
   const C = useColors();
   const ready = useSession((s) => s.ready);
   const settingsReady = useSettings((s) => s.ready);
+  const language = useSettings((s) => s.language);
   const user = useSession((s) => s.user);
 
   useEffect(() => { void useSettings.getState().load(); void useSession.getState().boot(); }, []);
@@ -27,7 +28,7 @@ export default function App() {
   return (
     <SafeAreaProvider style={{ backgroundColor: C.bg }}>
       <StatusBar style={C.dark ? 'light' : 'dark'} />
-      {ready && settingsReady ? <RootNavigator /> : <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.text} /></View>}
+      {ready && settingsReady ? <RootNavigator key={language} /> : <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.text} /></View>}
       <Host />
     </SafeAreaProvider>
   );
