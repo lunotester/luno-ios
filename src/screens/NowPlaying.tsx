@@ -68,7 +68,7 @@ function SeekBar() {
   const shown = drag !== null ? drag * duration : position;
   return (
     <View>
-      <View accessibilityRole="adjustable" accessibilityLabel="Pozíció" accessibilityValue={{ text: `${fmtTime(shown)} / ${fmtTime(duration)}` }}
+      <View accessibilityRole="adjustable" accessibilityLabel="Position" accessibilityValue={{ text: `${fmtTime(shown)} / ${fmtTime(duration)}` }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => usePlayer.getState().seek(position + (e.nativeEvent.actionName === 'increment' ? 10 : -10))}
         style={s.seek} onLayout={(e: LayoutChangeEvent) => { width.current = e.nativeEvent.layout.width || 1; setW(width.current); }} {...pan.panHandlers}>
@@ -203,8 +203,8 @@ export function NowPlayingScreen() {
           <SeekBar />
           <View style={s.controls}>
             <IconButton name="shuffle" size={24} color={shuffleOn ? C.ok : C.muted} label={t('common.shuffle')} onPress={() => { haptic('select'); P().toggleShuffle(); }} />
-            <IconButton name="play-skip-back" size={34} label="Előző" onPress={() => P().prev()} />
-            <Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Szünet' : t('common.play')} onPress={() => { haptic('tap'); P().toggle(); }} style={s.play}>
+            <IconButton name="play-skip-back" size={34} label="Previous" onPress={() => P().prev()} />
+            <Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : t('common.play')} onPress={() => { haptic('tap'); P().toggle(); }} style={s.play}>
               {buffering && !playing ? <Icon name="ellipsis-horizontal" size={30} color={C.accentInk} /> : <Icon name={playing ? 'pause' : 'play'} size={34} color={C.accentInk} />}
             </Pressable>
             <IconButton name="play-skip-forward" size={34} label={t('player.next')} onPress={() => P().next()} />

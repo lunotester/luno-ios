@@ -32,7 +32,7 @@ export function MiniPlayer() {
           <Text numberOfLines={1} style={s.sub}>{artistNames(track)}</Text>
         </View>
         {buffering && !playing ? <ActivityIndicator size="small" color={C.muted} /> : null}
-        <IconButton name={playing ? 'pause' : 'play'} size={26} label={playing ? 'Szünet' : 'Lejátszás'} onPress={() => usePlayer.getState().toggle()} />
+        <IconButton name={playing ? 'pause' : 'play'} size={26} label={playing ? 'Pause' : t('common.play')} onPress={() => usePlayer.getState().toggle()} />
         <IconButton name="play-skip-forward" size={22} label={t('player.next')} onPress={() => usePlayer.getState().next()} />
       </View>
       <View style={s.track}><View style={[s.fill, { width: `${pct * 100}%` }]} /></View>

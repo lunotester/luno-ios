@@ -47,7 +47,7 @@ export class OpusEngine implements Engine {
   }
   hasSource() { return this.source; }
   load(track: Track, startAt: number, autoplay: boolean) {
-    if (!native || !OpusEngine.supported()) { this.h?.error('az Opus lejátszó nem érhető el ezen az eszközön'); return; }
+    if (!native || !OpusEngine.supported()) { this.h?.error('The Opus player is not available on this device'); return; }
     this.source = true;
     native.load(abs(track.audio_url)!, startAt, autoplay, track.duration_ms / 1000, {
       title: track.title, artist: artistNames(track), album: track.album?.title ?? '', artwork: abs(track.cover_url) ?? '',

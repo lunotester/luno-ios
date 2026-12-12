@@ -1,5 +1,4 @@
-// Egyszerű hu/en fordítás az eszköz nyelve alapján
-import { getLocales } from 'expo-localization';
+// Az app felülete mindig angol (a magyar szótár megmarad: kulcs-típus és esetleges későbbi nyelvválasztó)
 
 const hu = {
   'tab.home': 'Főoldal', 'tab.search': 'Keresés', 'tab.library': 'Könyvtár',
@@ -104,8 +103,7 @@ const en: Record<keyof typeof hu, string> = {
   'err.offline': 'Can’t reach the Luno server.', 'err.generic': 'Something went wrong. Please try again.', 'err.unauthorized': 'Please sign in first.', 'err.oldServer': 'The server does not support this yet.',
 };
 export type Key = keyof typeof hu;
-const lang = (() => { try { return (getLocales()[0]?.languageCode || 'en').toLowerCase(); } catch { return 'en'; } })();
-const dict: Record<string, string> = lang === 'hu' ? hu : en;
+const dict: Record<string, string> = en;
 
 export function t(key: Key, vars?: Record<string, string | number>): string {
   let s = dict[key] ?? key;

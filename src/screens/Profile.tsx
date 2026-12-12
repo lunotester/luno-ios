@@ -41,7 +41,7 @@ export function ProfileScreen() {
       toast(t('profile.saved'), 'ok');
       nav.goBack();
     } catch (e) {
-      toast(e instanceof ApiError && e.code === 'name_taken' ? 'Ez a név foglalt.' : e instanceof ApiError && e.offline ? t('err.offline') : t('err.generic'), 'error');
+      toast(e instanceof ApiError && e.code === 'name_taken' ? 'This name is already taken.' : e instanceof ApiError && e.offline ? t('err.offline') : t('err.generic'), 'error');
     } finally { setBusy(false); }
   };
 

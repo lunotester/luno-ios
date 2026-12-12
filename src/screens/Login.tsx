@@ -60,7 +60,7 @@ export function LoginScreen() {
               <View style={s.pw}>
                 <TextInput ref={pwRef} value={pw} onChangeText={setPw} placeholder={t('auth.password')} placeholderTextColor={C.faint} secureTextEntry={!showPw}
                   textContentType="password" autoComplete="current-password" autoCapitalize="none" onSubmitEditing={submit} returnKeyType="go" style={s.pwInput} accessibilityLabel={t('auth.password')} />
-                <Pressable accessibilityRole="button" accessibilityLabel={showPw ? 'Jelszó elrejtése' : 'Jelszó megjelenítése'} onPress={() => setShowPw((v) => !v)} hitSlop={8} style={{ paddingHorizontal: 14 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel={showPw ? 'Hide password' : 'Show password'} onPress={() => setShowPw((v) => !v)} hitSlop={8} style={{ paddingHorizontal: 14 }}>
                   <Icon name={showPw ? 'eye-off-outline' : 'eye-outline'} size={20} color={C.muted} />
                 </Pressable>
               </View>
