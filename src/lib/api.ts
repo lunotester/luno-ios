@@ -1,6 +1,9 @@
 // Luno szerver API kliens. A munkamenet-token (Bearer) a Keychainben él (expo-secure-store).
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
 import { setOffline } from '../store/ui';
 
 const TOKEN_KEY = 'luno.token';
@@ -9,6 +12,24 @@ const LEGACY_SERVER_KEY = 'luno.server';   // régi verziók: a felhasználó á
 // Az app kizárólag a Luno backenddel beszél, mindig HTTPS-en. A cím nem állítható: így a bejelentkezési token
 // sosem kerülhet idegen (vagy titkosítatlan) szerverre.
 const SERVER = 'https://tryluno.hu';
+
+// Beszédes User-Agent, hogy a szerver (biztonsági napló, e-mailek, "Bejelentkezett eszközök") felismerje az eszközt:
+//   "Luno/1.0.0 (iOS 18.2; iPhone15,3; iPhone 14 Pro Max) LunoMobile/1"
+// Alapból a React Native csak "Luno/1 CFNetwork/… Darwin/…" UA-t küldene (buildszám + kernelverzió).
+const uaPart = (v: unknown) => String(v ?? '').replace(/[^ -~]/g, '').replace(/[;()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+const USER_AGENT = (() => {
+  try {
+    const ver = uaPart(Constants.expoConfig?.version) || '0';
+    const build = uaPart(Constants.expoConfig?.ios?.buildNumber).replace(/\D/g, '') || '0';
+    const os = uaPart(Device.osVersion ?? Platform.Version) || '0';
+    const id = uaPart(Device.modelId) || (Device.isDevice ? 'iPhone' : 'Simulator');
+    const name = uaPart(Device.modelName);
+    return `Luno/${ver} (iOS ${os}; ${id}${name && name !== id ? `; ${name}` : ''}) LunoMobile/${build}`;
+  } catch {
+    return 'Luno/0 (iOS 0; iPhone) LunoMobile/0';
+  }
+})();
+export const userAgent = () => USER_AGENT;
 
 let token: string | null = null;
 let onUnauthorized: (() => void) | null = null;
@@ -56,7 +77,7 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export async function api<T>(method: Method, path: string, body?: unknown): Promise<T> {
   // csak a Luno szerver saját útvonalai (a token máshová nem mehet)
   if (!path.startsWith('/') || path.startsWith('//')) throw new ApiError(400, 'bad_path');
-  const headers: Record<string, string> = { accept: 'application/json', 'x-luno': '1', 'x-luno-client': 'mobile' };
+  const headers: Record<string, string> = { accept: 'application/json', 'x-luno': '1', 'x-luno-client': 'mobile', 'user-agent': USER_AGENT };
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers['content-type'] = 'application/json';
   let res: Response | null = null;
