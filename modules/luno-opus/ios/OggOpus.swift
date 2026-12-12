@@ -125,6 +125,8 @@ public final class OggOpusDemuxer {
     }
 }
 
+private final class SuppliedFlag: @unchecked Sendable { var value = false }
+
 public enum OpusDecodeError: Error {
     case unavailable
     case convert(String)
@@ -170,7 +172,7 @@ public final class OpusPCMDecoder {
             p.withUnsafeBytes { raw in
                 if let base = raw.baseAddress { memcpy(comp.data + offset, base, p.count) }
             }
-            descs[i] = AVAudioPacketDescription(mStartOffset: Int64(offset), mVariableFramesInPacket: 0, mDataByteSize: UInt32(p.count))
+            descs[i] = AudioStreamPacketDescription(mStartOffset: Int64(offset), mVariableFramesInPacket: 0, mDataByteSize: UInt32(p.count))
             offset += p.count
         }
         comp.packetCount = AVAudioPacketCount(list.count)
@@ -178,14 +180,15 @@ public final class OpusPCMDecoder {
 
         let capacity = AVAudioFrameCount(list.count * opusFrameSamples + opusFrameSamples)
         guard let out = AVAudioPCMBuffer(pcmFormat: pcmFormat, frameCapacity: capacity) else { throw OpusDecodeError.convert("nincs kimeneti puffer") }
-        var supplied = false
+        // referencia-doboz: az input blokk (Swift 6 SDK-ban @Sendable lehet) nem módosíthat rögzített `var`-t
+        let supplied = SuppliedFlag()
         var err: NSError?
         let status = converter.convert(to: out, error: &err) { _, inStatus in
-            if supplied {
+            if supplied.value {
                 inStatus.pointee = .noDataNow
                 return nil
             }
-            supplied = true
+            supplied.value = true
             inStatus.pointee = .haveData
             return comp
         }

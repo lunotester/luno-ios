@@ -2,15 +2,28 @@ name: Build iOS IPA (unsigned)
 
 # Aláíratlan IPA-t épít (nincs szükség fizetős Apple Developer fiókra).
 # A kész Luno.ipa-t Sideloadly / AltStore írja alá az ingyenes Apple ID-ddel (7 napos profil).
+#
+# Hibatűrés:
+#  • több macOS géptípuson egyszerre indul (az új fiókok macOS sora gyakran napokig nem kap gépet) – amelyik lefut, az ad IPA-t;
+#  • ha a natív Opus modul (modules/luno-opus) miatt nem fordul le, nélküle újrafordítja: az app ekkor az AAC-s lejátszást
+#    használja (a JS ezt magától kezeli), a hibás fordítás naplója pedig "xcodebuild-log" néven letölthető.
 on:
   workflow_dispatch:
   push:
     branches: [main, master]
 
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -34,9 +47,7 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
-      # A natív Ogg Opus modul (modules/luno-opus) önállóan is lefordul és dekódol-e: egy 3 mp-es 440 Hz-es szinusz Opus fájlt
-      # bont ki és dekódol az Apple dekóderrel, majd ellenőrzi a hang szintjét és frekvenciáját. Ha elbukik, az app automatikusan
-      # az AAC-s lejátszásra támaszkodik (a build ettől még elkészül), a naplóból látszik, miért.
+      # A natív Ogg Opus modul önállóan is lefordul és dekódol-e (3 mp-es 440 Hz-es szinusz). Csak tájékoztató.
       - name: Opus self-test (demux + Apple Opus decoder)
         continue-on-error: true
         working-directory: modules/luno-opus
@@ -45,28 +56,37 @@ jobs:
           swiftc -O -o opus-selftest ios/OggOpus.swift selftest/main.swift 2>&1 | tee ../../opus-selftest.log
           ./opus-selftest selftest/sine440.opus 2>&1 | tee -a ../../opus-selftest.log
 
-      - name: Generate native iOS project (expo prebuild)
-        run: npx expo prebuild --platform ios --no-install
-
-      - name: Install CocoaPods
-        working-directory: ios
-        run: pod install
-
-      - name: Build .app (no code signing)
-        working-directory: ios
+      - name: Build .app (with native Opus module)
+        id: full
+        continue-on-error: true
         run: |
           set -o pipefail
-          APP_NAME=$(ls -d *.xcworkspace | head -1 | sed 's/.xcworkspace//')
+          npx expo prebuild --platform ios --no-install --clean
+          (cd ios && pod install)
+          APP_NAME=$(cd ios && ls -d *.xcworkspace | head -1 | sed 's/.xcworkspace//')
           echo "APP_NAME=$APP_NAME" >> "$GITHUB_ENV"
-          xcodebuild \
-            -workspace "$APP_NAME.xcworkspace" \
-            -scheme "$APP_NAME" \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
+          cd ios && xcodebuild \
+            -workspace "$APP_NAME.xcworkspace" -scheme "$APP_NAME" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee ../xcodebuild.log | tail -n 40
+            build 2>&1 | tee ../xcodebuild.log | grep -E "error:|warning: .*LunoOpus|BUILD (SUCCEEDED|FAILED)" | tail -n 60
+
+      - name: Fallback build (without native Opus module, AAC playback)
+        if: steps.full.outcome == 'failure'
+        run: |
+          set -o pipefail
+          echo "::warning::A natív Opus modullal nem fordult le – IPA nélküle (AAC). Részletek: xcodebuild-log artifact."
+          grep -E "error:" xcodebuild.log | head -n 40 || true
+          mv modules/luno-opus/expo-module.config.json modules/luno-opus/expo-module.config.json.off
+          npx expo prebuild --platform ios --no-install --clean
+          (cd ios && pod install)
+          APP_NAME=$(cd ios && ls -d *.xcworkspace | head -1 | sed 's/.xcworkspace//')
+          echo "APP_NAME=$APP_NAME" >> "$GITHUB_ENV"
+          cd ios && xcodebuild \
+            -workspace "$APP_NAME.xcworkspace" -scheme "$APP_NAME" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee ../xcodebuild-fallback.log | tail -n 40
 
       - name: Package IPA
         run: |
@@ -78,22 +98,20 @@ jobs:
           cp -R "$APP_PATH" Payload/
           zip -qry Luno.ipa Payload
           ls -lh Luno.ipa
+          if [ "${{ steps.full.outcome }}" = "success" ]; then echo "Natív Opus: BENNE" ; else echo "Natív Opus: NINCS (AAC)"; fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Luno-ipa
+          name: Luno-ipa-${{ matrix.runner }}${{ steps.full.outcome != 'success' && '-aac' || '' }}
           path: Luno.ipa
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: opus-selftest-log
-          path: opus-selftest.log
+          name: logs-${{ matrix.runner }}
+          path: |
+            opus-selftest.log
+            xcodebuild.log
+            xcodebuild-fallback.log
           if-no-files-found: ignore
-
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: xcodebuild-log
-          path: xcodebuild.log
