@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-15, macos-15-intel]
+        runner: [macos-26]   # a macos-15 képeken túl régi az Xcode az Expo SDK 58-hoz (ott a fallback is elbukott)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     steps:
@@ -55,6 +55,12 @@ jobs:
           set -o pipefail
           swiftc -O -o opus-selftest ios/OggOpus.swift selftest/main.swift 2>&1 | tee ../../opus-selftest.log
           ./opus-selftest selftest/sine440.opus 2>&1 | tee -a ../../opus-selftest.log
+
+      - name: Opus self-test summary (annotations)
+        if: always()
+        run: |
+          [ -f opus-selftest.log ] || exit 0
+          grep -vE "^\s*$" opus-selftest.log | grep -E "csatorna|dekódolás|tekerés|FIGYELEM|FAIL|PASS|error:" | head -n 12 | while IFS= read -r l; do echo "::notice title=Opus self-test::$l"; done
 
       - name: Build .app (with native Opus module)
         id: full
