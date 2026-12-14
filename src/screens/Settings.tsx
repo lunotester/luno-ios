@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import { Avatar, Button, Icon, Row, Segmented, Sheet, Switch } from '../components/ui';
 import { LANGS, t, type Lang } from '../lib/i18n';
 import { useJam } from '../store/jam';
+import { useOffline } from '../store/offline';
 import { usePlayer } from '../store/player';
 import { useSession } from '../store/session';
 import { useSettings, type ThemeMode } from '../store/settings';
@@ -33,7 +34,10 @@ export function SettingsScreen() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const nav = useNavigation<any>();
   const user = useSession((u) => u.user);
-  const { theme, accent, haptics, normalize, language, setTheme, setAccent, setHaptics, setNormalize, setLanguage } = useSettings();
+  const { theme, accent, haptics, normalize, language, setTheme, setAccent, setHaptics, setNormalize, setLanguage, cacheEnabled, cacheLimitGB, setCacheEnabled, setCacheLimit } = useSettings();
+  const cacheBytes = useOffline((o) => o.bytes), cacheIds = useOffline((o) => o.ids.length);
+  const [limitOpen, setLimitOpen] = useState(false);
+  useEffect(() => { useOffline.getState().refresh(); }, []);
   const jam = useJam((j) => j.jam);
   const sleep = usePlayer((p) => p.sleep);
   const [sleepOpen, setSleepOpen] = useState(false);
@@ -41,6 +45,16 @@ export function SettingsScreen() {
   const signOut = async () => {
     if (await confirmDialog({ title: t('settings.signout'), text: t('settings.signoutText'), ok: t('settings.signout'), danger: true })) void useSession.getState().logout();
   };
+  const toggleCache = async (on: boolean) => {
+    if (on) { setCacheEnabled(true); return; }
+    // teljes kikapcsolás: a mentett számok is törlődnek, és a lejátszó többé nem ír a lemezre
+    if (await confirmDialog({ title: t('settings.cacheOffTitle'), text: t('settings.cacheOffText'), ok: t('settings.cacheOffTitle'), danger: true })) { setCacheEnabled(false); useOffline.getState().clear(); toast(t('settings.cacheCleared'), 'ok'); }
+  };
+  const clearCache = async () => {
+    if (await confirmDialog({ title: t('settings.cacheClear'), text: t('settings.cacheClearText'), ok: t('settings.cacheClear'), danger: true })) { useOffline.getState().clear(); toast(t('settings.cacheCleared'), 'ok'); }
+  };
+  const sizeLabel = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} GB` : `${Math.round(b / 1024 ** 2)} MB`);
+  const limitLabel = cacheLimitGB ? `${cacheLimitGB} GB` : t('settings.cacheUnlimited');
   const sleepLabel = sleep.mode === 'off' ? t('sleep.off') : sleep.mode === 'track' ? t('sleep.endTrack') : t('sleep.min', { n: Math.max(1, Math.round((sleep.endsAt - Date.now()) / 60000)) });
 
   return (
@@ -106,6 +120,20 @@ export function SettingsScreen() {
         </View>
 
         <View>
+          <Text style={s.label}>{t('settings.cache')}</Text>
+          <View style={s.card}>
+            <Row icon="cloud-download-outline" label={t('settings.cacheOn')} sub={t('settings.cacheOnHint')} right={<Switch value={cacheEnabled} onChange={(v) => void toggleCache(v)} />} />
+            {cacheEnabled ? (
+              <>
+                <Row icon="speedometer-outline" label={t('settings.cacheLimit')} sub={limitLabel} chevron onPress={() => setLimitOpen(true)} />
+                <Row icon="musical-notes-outline" label={t('settings.cacheUsed')} sub={cacheIds ? t('settings.cacheUsedHint', { size: sizeLabel(cacheBytes), n: cacheIds }) : t('settings.cacheNone')} />
+                {cacheIds ? <Row icon="trash-outline" label={t('settings.cacheClear')} onPress={() => void clearCache()} /> : null}
+              </>
+            ) : null}
+          </View>
+        </View>
+
+        <View>
           <Text style={s.label}>{t('settings.support')}</Text>
           <View style={s.card}>
             <Row icon="help-buoy-outline" label={t('settings.support')} sub={t('settings.supportHint')} chevron onPress={() => void Linking.openURL(SUPPORT_URL)} />
@@ -117,6 +145,10 @@ export function SettingsScreen() {
           <Text style={[s.muted, { textAlign: 'center' }]}>Luno {Constants.expoConfig?.version ?? ''}</Text>
         </View>
       </ScrollView>
+
+      <Sheet visible={limitOpen} onClose={() => setLimitOpen(false)} title={t('settings.cacheLimit')}>
+        {[1, 2, 5, 10, 0].map((g) => <Row key={g} icon={g === cacheLimitGB ? 'checkmark-circle' : 'ellipse-outline'} label={g ? `${g} GB` : t('settings.cacheUnlimited')} onPress={() => { setCacheLimit(g); setLimitOpen(false); }} />)}
+      </Sheet>
 
       <Sheet visible={sleepOpen} onClose={() => setSleepOpen(false)} title={t('settings.sleep')}>
         <Row label={t('sleep.off')} icon="close-circle-outline" onPress={() => { usePlayer.getState().setSleep(null); setSleepOpen(false); }} />

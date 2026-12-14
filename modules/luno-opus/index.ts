@@ -10,6 +10,10 @@ export interface LunoOpusNative {
   seek(seconds: number): void;
   setGain(gain: number): void;
   stop(): void;
+  /** Gyorsítótár be/ki + méretkorlát (MB, 0 = korlátlan). */
+  setCache(enabled: boolean, limitMB: number): void;
+  cacheStats(): { bytes: number; ids: number[] };
+  clearCache(): void;
   addListener(event: 'status', cb: (s: LunoOpusStatus) => void): { remove(): void };
   addListener(event: 'ended', cb: () => void): { remove(): void };
   addListener(event: 'error', cb: (e: { message: string }) => void): { remove(): void };

@@ -5,6 +5,7 @@ import { createEngine, type Engine, type EngineStatus } from '../lib/engine';
 import { shuffle } from '../lib/format';
 import { gainFor } from '../lib/loudness';
 import { useSettings } from './settings';
+import { useOffline } from './offline';
 import { t } from '../lib/i18n';
 import { toast } from './ui';
 import type { Track } from '../types';
@@ -125,6 +126,8 @@ function load(track: Track, startAt = 0, autoplay = true) {
   usePlayer.setState({ position: startAt, duration: track.duration_ms / 1000, buffering: true });
   e.setGain(gainFor(track, useSettings.getState().normalize));
   e.load(track, startAt, autoplay);
+  useOffline.getState().note(track);
+  setTimeout(() => useOffline.getState().refresh(), 4000);   // a fájl a letöltés végén kerül a lemezre
   if (autoplay) armWatchdog();
   saveSoon();
 }

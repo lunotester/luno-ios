@@ -7,12 +7,12 @@ import { Moon } from '../components/Logo';
 import { TrackRow } from '../components/TrackRow';
 import { useTrackMenu } from '../components/TrackMenu';
 import { t } from '../lib/i18n';
-import { useCatalog } from '../store/catalog';
+import { mixTitle, useCatalog } from '../store/catalog';
 import { useJam } from '../store/jam';
 import { usePlayer } from '../store/player';
 import { useSession } from '../store/session';
 import { useColors, useStyles, type Colors } from '../theme';
-import type { Track } from '../types';
+import type { Mix, Track } from '../types';
 
 const styles = (C: Colors) => ({
   top: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, paddingHorizontal: 16, paddingVertical: 10 },
@@ -45,7 +45,7 @@ export function HomeScreen() {
   const loading = cat.status === 'loading' && !cat.tracks.length;
 
   const refresh = async () => { setRefreshing(true); await cat.load(true); setRefreshing(false); };
-  const playMix = (n: number, tracks: Track[]) => { usePlayer.getState().playList(tracks, 0, t('home.mix', { n })); };
+  const playMix = (m: Mix) => { usePlayer.getState().playList(m.tracks, 0, mixTitle(m)); };
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: C.bg }}>
@@ -82,16 +82,16 @@ export function HomeScreen() {
           ) : null}
           {loading ? <><SkeletonShelf /><SkeletonShelf /><SkeletonShelf /></> : <>
             <Shelf title={t('home.mixes')} data={cat.mixes} render={(m) => (
-              <Pressable accessibilityRole="button" accessibilityLabel={t('home.mix', { n: m.n })} onPress={() => nav.navigate('Mix', { n: m.n })} style={{ width: 140 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={mixTitle(m)} onPress={() => nav.navigate('Mix', { n: m.n })} style={{ width: 140 }}>
                 <Cover uri={m.cover} size={140} />
-                <Pressable accessibilityRole="button" accessibilityLabel={t('common.play')} style={s.fab} onPress={() => playMix(m.n, m.tracks)}><Icon name="play" size={18} color={C.accentInk} /></Pressable>
-                <Text numberOfLines={1} style={s.cardTitle}>{t('home.mix', { n: m.n })}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('common.play')} style={s.fab} onPress={() => playMix(m)}><Icon name="play" size={18} color={C.accentInk} /></Pressable>
+                <Text numberOfLines={1} style={s.cardTitle}>{mixTitle(m)}</Text>
                 <Text numberOfLines={1} style={s.cardSub}>{m.artists.join(', ')}</Text>
               </Pressable>
             )} />
             <Shelf title={t('home.albums')} data={cat.albums.slice(0, 24)} render={(a) => <AlbumCard album={a} onPress={() => nav.navigate('Album', { id: a.id })} />} />
             <Shelf title={t('home.saved')} data={cat.saved} render={(a) => <AlbumCard album={a} onPress={() => nav.navigate('Album', { id: a.id })} />} />
-            <Shelf title={t('home.artists')} data={cat.artists.slice(0, 24)} render={(a) => <ArtistCard artist={a} onPress={() => nav.navigate('Artist', { id: a.id })} />} />
+            <Shelf title={cat.forYouArtists.length ? (cat.forYouArtists.some((a) => a.reason === 'listened') ? t('home.yourArtists') : t('home.recArtists')) : t('home.artists')} data={cat.forYouArtists.length ? cat.forYouArtists : cat.artists.slice(0, 24)} render={(a) => <ArtistCard artist={a} onPress={() => nav.navigate('Artist', { id: a.id })} />} />
             <Shelf title={t('home.playlists')} data={cat.playlists} render={(p) => (
               <Pressable accessibilityRole="button" onPress={() => nav.navigate('Playlist', { id: p.id, mine: false })} style={{ width: 140 }}>
                 <Cover size={140} label={p.name} />

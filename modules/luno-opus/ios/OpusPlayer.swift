@@ -38,6 +38,18 @@ public final class OpusPlayer: NSObject, URLSessionDataDelegate {
     private var durationSec = 0.0
     private var seekTarget: Int?            // tekerés / indítási pozíció (minta), amíg nincs elég adat hozzá
     private var meta: [String: Any] = [:]
+
+    // gyorsítótár (csak a q sorban): a hálózati folyam párhuzamosan fájlba is íródik, a következő lejátszás már a lemezről megy
+    private var cacheOn = false
+    private var cacheLimit: Int64 = 0       // bájt, 0 = korlátlan
+    private var writer: FileHandle?
+    private var writerPart: URL?
+    private var writerFinal: URL?
+    private var writerBytes: Int64 = 0
+    private var encryptor: BlockEncryptor?
+    private var feedToken = 0                // a fájlból betáplálás érvényessége (minden betöltés / leállítás új értéket ad)
+    private let feedQ = DispatchQueue(label: "hu.tryluno.opus.feed", qos: .userInitiated)
+    private var writerExpected: Int64 = 0
     private var remoteReady = false
     private var gain: Float = 1           // hangerő-kiegyenlítés (0..1)
 
@@ -56,6 +68,95 @@ public final class OpusPlayer: NSObject, URLSessionDataDelegate {
 
     public static func isSupported() -> Bool { return OpusPCMDecoder.isSupported() }
 
+    // MARK: - gyorsítótár
+
+    /// Be/ki: kikapcsolva a lejátszó nem olvas és nem ír a gyorsítótárba (csak a hálózatról streamel).
+    public func setCache(enabled: Bool, limitBytes: Int64) {
+        q.async {
+            self.cacheOn = enabled
+            self.cacheLimit = max(0, limitBytes)
+            if !enabled { self.closeWriter(commit: false) }
+        }
+    }
+
+    private func closeWriter(commit: Bool) {
+        guard let h = writer else { return }
+        var ok = commit
+        if ok, let enc = encryptor {
+            do { try h.write(contentsOf: try enc.finish()) } catch { ok = false }   // az utolsó (rövidebb) blokk + lezárás
+        }
+        _ = try? h.close()
+        if let part = writerPart, let final = writerFinal {
+            let fm = FileManager.default
+            if ok {
+                try? fm.removeItem(at: final)
+                if (try? fm.moveItem(at: part, to: final)) != nil {
+                    AudioCache.removeOldVersions(of: final)
+                    AudioCache.evict(limit: cacheLimit, keep: final)
+                } else { try? fm.removeItem(at: part) }
+            } else { try? fm.removeItem(at: part) }
+        }
+        writer = nil; writerPart = nil; writerFinal = nil; encryptor = nil; writerBytes = 0; writerExpected = 0
+    }
+
+    private enum Source { case network(URLRequest), file(BlockDecryptor, Data) }
+
+    /// Forrás: ha a szám már a lemezen van (és a titkosított fájl hiteles), onnan olvassuk (offline is megy);
+    /// különben hálózat, közben titkosított másolat készül. Kulcs (Keychain) nélkül nincs gyorsítótár: nyíltan sosem mentünk.
+    private func makeSource(for url: URL) -> Source {
+        closeWriter(commit: false)
+        guard cacheOn, let name = AudioCache.name(for: url), let dir = AudioCache.directory(), AudioCrypt.masterKey() != nil else { return .network(URLRequest(url: url)) }
+        let final = dir.appendingPathComponent(name)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: final.path) {
+            if let dec = BlockDecryptor(url: final), let first = try? dec.read(blocks: 1) {
+                try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: final.path)   // LRU: a most hallgatott marad meg legtovább
+                return .file(dec, first)
+            }
+            try? fm.removeItem(at: final)   // sérült / más kulccsal készült fájl: újratöltjük
+        }
+        let part = dir.appendingPathComponent(name + ".part")
+        try? fm.removeItem(at: part)
+        if let enc = BlockEncryptor(), fm.createFile(atPath: part.path, contents: nil), let h = try? FileHandle(forWritingTo: part) {
+            writer = h; writerPart = part; writerFinal = final; encryptor = enc; writerBytes = 0; writerExpected = 0
+        }
+        return .network(URLRequest(url: url))
+    }
+
+    /// A titkosított fájl visszafejtése és betáplálása a demuxerbe (háttérszálon, blokkonként; a q sorban csak a hozzáfűzés történik).
+    private func startFileFeed(_ dec: BlockDecryptor, first: Data) {
+        feedToken += 1
+        let tok = feedToken
+        q.async {
+            guard tok == self.feedToken else { return }
+            self.demux.append(first)
+            self.pump()
+        }
+        feedQ.async {
+            defer { dec.close() }
+            do {
+                while self.q.sync(execute: { tok == self.feedToken }) {
+                    guard let plain = try dec.read(blocks: 16) else { break }
+                    self.q.async {
+                        guard tok == self.feedToken else { return }
+                        self.demux.append(plain)
+                        self.pump()
+                    }
+                }
+                self.q.async {
+                    guard tok == self.feedToken else { return }
+                    self.finished = true
+                    self.pump()
+                }
+            } catch {
+                self.q.async {
+                    guard tok == self.feedToken else { return }
+                    self.fail("a mentett hang sérült")
+                }
+            }
+        }
+    }
+
     // MARK: - nyilvános vezérlők
 
     public func load(url: URL, startAt: Double, autoplay: Bool, duration: Double, meta: [String: Any]) {
@@ -63,6 +164,7 @@ public final class OpusPlayer: NSObject, URLSessionDataDelegate {
             self.gen += 1
             self.task?.cancel()
             self.node.stop()
+            self.feedToken += 1
             self.node.volume = self.gain
             self.demux = OggOpusDemuxer()
             self.decoder = nil
@@ -82,9 +184,15 @@ public final class OpusPlayer: NSObject, URLSessionDataDelegate {
             self.seekTarget = startAt > 0.5 ? Int(startAt * opusSampleRate) : nil
             self.setupRemoteCommands()
             self.activateSession()
-            let t = self.urlSession.dataTask(with: URLRequest(url: url))
-            self.task = t
-            t.resume()
+            switch self.makeSource(for: url) {
+            case .network(let req):
+                let t = self.urlSession.dataTask(with: req)
+                self.task = t
+                t.resume()
+            case .file(let dec, let first):
+                self.task = nil
+                self.startFileFeed(dec, first: first)
+            }
             self.startTimer()
             self.loadArtwork(gen: self.gen)
             self.updateNowPlaying()
@@ -141,6 +249,8 @@ public final class OpusPlayer: NSObject, URLSessionDataDelegate {
     public func stop() {
         q.async {
             self.gen += 1
+            self.feedToken += 1
+            self.closeWriter(commit: false)
             self.task?.cancel()
             self.task = nil
             self.node.stop()
@@ -162,12 +272,21 @@ public final class OpusPlayer: NSObject, URLSessionDataDelegate {
             }
             return
         }
+        if let http = response as? HTTPURLResponse, http.statusCode == 200 {
+            q.async { if dataTask.taskIdentifier == self.task?.taskIdentifier { self.writerExpected = http.expectedContentLength } }
+        } else {
+            // részleges (206) vagy ismeretlen válasz: nem teljes fájl, ezért nem mentjük
+            q.async { if dataTask.taskIdentifier == self.task?.taskIdentifier { self.closeWriter(commit: false) } }
+        }
         completionHandler(.allow)
     }
 
     public func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         q.async {
             guard dataTask.taskIdentifier == self.task?.taskIdentifier else { return }
+            if let h = self.writer, let enc = self.encryptor {
+                do { try h.write(contentsOf: try enc.update(data)); self.writerBytes += Int64(data.count) } catch { self.closeWriter(commit: false) }   // tele a tárhely: a lejátszás megy tovább, csak nem mentjük
+            }
             self.demux.append(data)
             self.pump()
         }
@@ -176,6 +295,7 @@ public final class OpusPlayer: NSObject, URLSessionDataDelegate {
     public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         q.async {
             guard task.taskIdentifier == self.task?.taskIdentifier else { return }
+            if error == nil, self.writer != nil, self.writerBytes > 0, self.writerExpected <= 0 || self.writerBytes == self.writerExpected { self.closeWriter(commit: true) } else { self.closeWriter(commit: false) }
             if let e = error as NSError? {
                 if e.code == NSURLErrorCancelled { return }
                 self.fail("letöltés: \(e.localizedDescription)")
@@ -295,6 +415,8 @@ public final class OpusPlayer: NSObject, URLSessionDataDelegate {
 
     private func fail(_ message: String) {
         gen += 1
+        feedToken += 1
+        closeWriter(commit: false)
         task?.cancel()
         node.stop()
         scheduled = 0

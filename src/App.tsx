@@ -10,6 +10,7 @@ import { useCatalog } from './store/catalog';
 import { useJam } from './store/jam';
 import { usePlayer } from './store/player';
 import { useSettings } from './store/settings';
+import { useOffline } from './store/offline';
 import { useColors } from './theme';
 
 export default function App() {
@@ -19,7 +20,7 @@ export default function App() {
   const language = useSettings((s) => s.language);
   const user = useSession((s) => s.user);
 
-  useEffect(() => { void useSettings.getState().load(); void useSession.getState().boot(); }, []);
+  useEffect(() => { void useSettings.getState().load().then(() => useOffline.getState().load()); void useSession.getState().boot(); }, []);
   useEffect(() => {
     if (user) { void useLibrary.getState().load(); void useCatalog.getState().load(); void usePlayer.getState().restore(); }
     else { useLibrary.getState().reset(); void useJam.getState().leave(); }

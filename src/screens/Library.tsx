@@ -8,11 +8,16 @@ import { t } from '../lib/i18n';
 import { failToast, joinSharedFlow, parseShareLink } from '../lib/share';
 import { useCatalog } from '../store/catalog';
 import { useLibrary } from '../store/library';
+import { useOffline } from '../store/offline';
+import { usePlayer } from '../store/player';
+import { useSettings } from '../store/settings';
+import { TrackRow } from '../components/TrackRow';
+import { useTrackMenu } from '../components/TrackMenu';
 import { promptDialog, toast } from '../store/ui';
 import { useColors, useStyles, type Colors } from '../theme';
 import type { CatAlbum } from '../types';
 
-type Filter = 'all' | 'lists' | 'albums' | 'shared';
+type Filter = 'all' | 'lists' | 'albums' | 'shared' | 'offline';
 
 const styles = (C: Colors) => ({
   top: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8 },
@@ -34,6 +39,13 @@ export function LibraryScreen() {
   const cat = useCatalog();
   const [albums, setAlbums] = useState<CatAlbum[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
+  const cacheEnabled = useSettings((x) => x.cacheEnabled);
+  const openMenu = useTrackMenu();
+  const offlineIds = useOffline((o) => o.ids);
+  const offlineMeta = useOffline((o) => o.meta);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const offlineTracks = useMemo(() => useOffline.getState().tracks(), [offlineIds, offlineMeta]);
+  useEffect(() => { useOffline.getState().refresh(); }, []);
   const [refreshing, setRefreshing] = useState(false);
   const savedAlbumIds = lib.saves.filter((x) => x.kind === 'album').map((x) => x.ref_id);
   const savedLists = lib.saves.filter((x) => x.kind === 'playlist').map((x) => x.ref_id);
@@ -98,9 +110,14 @@ export function LibraryScreen() {
         </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.chips}>
-        {([['all', 'lib.all'], ['lists', 'lib.lists'], ['albums', 'lib.albumsF'], ['shared', 'lib.sharedF']] as [Filter, 'lib.all'][]).map(([f, k]) => <Chip key={f} label={t(k)} on={filter === f} onPress={() => setFilter(f)} />)}
+        {([['all', 'lib.all'], ['lists', 'lib.lists'], ['albums', 'lib.albumsF'], ['shared', 'lib.sharedF'], ['offline', 'lib.offlineF']] as [Filter, 'lib.all'][]).map(([f, k]) => <Chip key={f} label={t(k)} on={filter === f} onPress={() => setFilter(f)} />)}
       </ScrollView>
       <ScrollView contentContainerStyle={{ paddingBottom: 24, flexGrow: 1 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.text} />}>
+        {filter === 'offline' ? (
+          !cacheEnabled ? <Empty icon="cloud-download-outline" title={t('lib.offlineF')} text={t('lib.offlineOff')} />
+          : !offlineTracks.length ? <Empty icon="cloud-download-outline" title={t('lib.offlineF')} text={t('lib.emptyOffline')} />
+          : offlineTracks.map((tr, i) => <TrackRow key={tr.id} track={tr} onMore={(x) => openMenu(x)} onPress={() => usePlayer.getState().playList(offlineTracks, i, 'offline')} />)
+        ) : null}
         {filter === 'all' ? <Row icon="heart" title={t('lib.liked')} sub={t('count.tracks', { n: lib.likes.length })} onPress={() => nav.navigate('Liked')} /> : null}
         {showLists && lib.playlists.map((p) => (
           <Row key={`p${p.id}`} title={p.name} sub={`${p.shared ? t('share.shared') : t('kind.playlist')} · ${t('count.tracks', { n: p.tracks ?? 0 })}`} onPress={() => nav.navigate('Playlist', { id: p.id, mine: true })} />

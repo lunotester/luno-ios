@@ -10,7 +10,7 @@ import { useTrackMenu } from '../components/TrackMenu';
 import { get } from '../lib/api';
 import { t } from '../lib/i18n';
 import { failToast, joinSharedFlow, leavePlaylistFlow, toggleSavedSharedFlow } from '../lib/share';
-import { useCatalog } from '../store/catalog';
+import { mixTitle, useCatalog } from '../store/catalog';
 import { useLibrary } from '../store/library';
 import { usePlayer } from '../store/player';
 import { confirmDialog, promptDialog, toast } from '../store/ui';
@@ -97,7 +97,7 @@ export function CollectionScreen() {
       } else if (k === 'mix') {
         const m = cat.mixes.find((x) => x.n === params.n);
         if (!m) { setError(true); return; }
-        setData({ title: t('home.mix', { n: m.n }), sub: m.artists.join(', '), cover: m.cover, tracks: m.tracks });
+        setData({ title: mixTitle(m), sub: m.artists.join(', '), cover: m.cover, tracks: m.tracks });
       } else if (k === 'liked') {
         const tr = ordered(lib.likes.slice(0, 500), await tracksByIds(lib.likes.slice(0, 500)));
         setData({ title: t('lib.liked'), sub: t('count.tracks', { n: lib.likes.length }), cover: null, tracks: tr });

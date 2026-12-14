@@ -63,3 +63,14 @@ export class OpusEngine implements Engine {
 export function createEngine(): Engine {
   return new OpusEngine();
 }
+
+// ---- offline gyorsítótár (a natív modul a saját tárolóba menti a meghallgatott számokat)
+export interface CacheStats { bytes: number; ids: number[] }
+export function applyCacheConfig(enabled: boolean, limitGB: number) {
+  try { native?.setCache(enabled, Math.max(0, limitGB) * 1024); } catch { /* régi build: nincs gyorsítótár */ }
+}
+export function nativeCacheStats(): CacheStats {
+  try { const s = native?.cacheStats(); if (s) return { bytes: Number(s.bytes) || 0, ids: (s.ids ?? []).map(Number).filter(Number.isFinite) }; } catch { /* */ }
+  return { bytes: 0, ids: [] };
+}
+export function clearNativeCache() { try { native?.clearCache(); } catch { /* */ } }
